@@ -528,15 +528,15 @@ input[type=file]{display:none}
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <h3 style="margin:0">MTD progress summary</h3>
         <div class="spacer"></div>
-        <label class="mut" for="pvMonth">Month</label>
-        <select class="search" id="pvMonth" style="min-width:130px"></select>
+        <span class="mut" id="pvHint2" style="font-size:11.5px">Click one or more months</span>
       </div>
+      <div class="mchips" id="pvChips" style="margin-top:10px"></div>
       <div class="hint" style="margin-top:6px">Participating Vets (PV) = number of practices per region that sent at least one valid lead this month, however many leads they actually sent. Click a target number to edit it &mdash; GP1/GP2/KZN/WC only, Unmapped practices are excluded.</div>
       <div style="overflow-x:auto;margin-top:14px">
         <table class="main" id="pvTable">
           <thead><tr>
             <th></th><th>Region</th>
-            <th class="num">Target</th><th class="num">MTD result</th>
+            <th class="num">Target</th><th class="num" id="pvResultTh">MTD result</th>
             <th class="num">% of target</th><th class="num">On track for</th>
             <th class="num">Needed per day</th>
           </tr></thead>
@@ -1026,7 +1026,7 @@ let sortCol = "v", sortDir = -1;     // which practices-table column to sort by,
 let chart = null;
 let lastList = [];   // the practices table's current filtered/sorted rows, kept for CSV download
 let activeView = "practices";   // "practices", "pv", "cpl" or "cps"
-let pvMonth = null;             // single month selected for the PV/MTD scorecard
+let pvMonths = null;            // Set of months selected for the PV/MTD scorecard (null = not initialised yet; defaults to latest month)
 let cplMonth = null, cplRegionFilter = "ALL", cplSearchQ = "";
 let cpsMonth = null, cpsWeekIdx = 0, cpsRegionFilter = "ALL", cpsRegionDrill = "", cpsSearchQ = "";
 let selectedCpsRows = new Set();   // row keys "practice|||agent" for the CPS tracker's checkbox/subtotal
@@ -1440,26 +1440,33 @@ function regionMonthStats(mKey){
   }
   return stats;
 }
-function pvRow(label, target, result, prog, editable, drillNames){
-  const pct = target>0 ? Math.min(999, 100*result/target) : null;
+function pvRow(label, target, result, prog, editable, drillNames, ov){
+  /* ov (multi-month only): {scale, onTrack, needed, drillTitle, drillNote, resultText}.
+     Single month passes no ov and behaves exactly as before. */
+  const scale = ov ? ov.scale : 1;
+  const effTarget = target*scale;
+  const pct = effTarget>0 ? Math.min(999, 100*result/effTarget) : null;
   let onTrack = "&ndash;", needed = "&ndash;";
-  if(prog.dayNow>0) onTrack = fmt(Math.round(result/prog.dayNow*prog.dim));
-  if(target>0){
-    const remaining = target-result;
-    if(remaining<=0) needed = "Target met";
-    else if(prog.daysLeft<=0) needed = "Month closed";
-    else needed = fmt(Math.ceil(remaining/prog.daysLeft))+"/day";
+  if(ov){ onTrack = ov.onTrack; needed = ov.needed; }
+  else {
+    if(prog.dayNow>0) onTrack = fmt(Math.round(result/prog.dayNow*prog.dim));
+    if(target>0){
+      const remaining = target-result;
+      if(remaining<=0) needed = "Target met";
+      else if(prog.daysLeft<=0) needed = "Month closed";
+      else needed = fmt(Math.ceil(remaining/prog.daysLeft))+"/day";
+    }
   }
   const pctColor = pct===null ? "var(--faint)" : pcol(pct);
+  const mult = (ov && scale>1) ? ` <span class="mut" style="font-size:10.5px">&times;${scale} = ${fmt(effTarget)}</span>` : "";
   const targetCell = editable
-    ? `<input type="number" min="0" class="pv-target-input" data-metric="${editable.metric}" data-region="${editable.region}" value="${target}">`
-    : `<b>${fmt(target)}</b>`;
-  /* V4: auditable drill-down — the exact same Set used to compute this PV count, listed out,
-     so the number is never just "trust the code". */
+    ? `<input type="number" min="0" class="pv-target-input" data-metric="${editable.metric}" data-region="${editable.region}" value="${target}">${mult}`
+    : `<b>${fmt(effTarget)}</b>${(ov && scale>1 && ov.showTimes)?` <span class="mut" style="font-size:10.5px">(${scale} months)</span>`:""}`;
   const hasDrill = Array.isArray(drillNames);
+  const shown = (ov && ov.resultText!=null) ? ov.resultText : fmt(result);
   const resultCell = hasDrill
-    ? `<span class="pv-drill-toggle" data-region="${editable.region}" style="cursor:pointer;text-decoration:underline dotted;">${fmt(result)} <span style="font-size:10px">&#9662;</span></span>`
-    : fmt(result);
+    ? `<span class="pv-drill-toggle" data-region="${editable.region}" style="cursor:pointer;text-decoration:underline dotted;">${shown} <span style="font-size:10px">&#9662;</span></span>`
+    : shown;
   let row = `<tr${editable?"":' style="background:var(--panel2)"'}>
     <td></td><td style="font-weight:${editable?"400":"700"}">${label}</td>
     <td class="num">${targetCell}</td>
@@ -1470,48 +1477,109 @@ function pvRow(label, target, result, prog, editable, drillNames){
   </tr>`;
   if(hasDrill){
     const names = [...drillNames].sort((a,b)=>a.localeCompare(b));
+    const title = (ov && ov.drillTitle) ? ov.drillTitle : `Practices counted as PV in ${label} this month (${names.length}):`;
     row += `<tr class="pv-drill-row" data-region-for="${editable.region}" style="display:none">
-      <td></td><td colspan="6"><div class="agwrap"><b>Practices counted as PV in ${label} this month (${names.length}):</b><br>` +
+      <td></td><td colspan="6"><div class="agwrap"><b>${title}</b><br>` +
+      ((ov && ov.drillNote) ? `<span class="mut">${ov.drillNote}</span><br>` : "") +
       (names.length ? names.map(escapeHtml).join(", ") : `<span class="mut">None</span>`) +
       `</div></td></tr>`;
   }
   return row;
 }
-function pvSection(title, metricKey, resultsByRegion, prog, drillListsByRegion){
-  let rows = `<tr class="pv-sect"><td colspan="7">${title}</td></tr>`;
-  let targetSum=0, resultSum=0;
+/* per = [{m, prog, stats}] for each selected month (oldest first).
+   Single month: identical to the old behaviour. Several months (Dec 2026):
+   - Valid leads / Sales / Total sales = SUM across the months; target = monthly target x number of months.
+   - Participating Vets = AVERAGE monthly PV count (a practice counts once per month), compared with the
+     ordinary monthly PV target. The drill-down shows the per-month counts and the distinct practices.
+   - "On track for" adds each closed month as-is and run-rates only the in-progress month. */
+function pvSection(title, metricKey, per, valueOf, drillOf){
+  const n = per.length, multi = n>1;
+  const isPV = metricKey==="pv";
+  const cur = per.find(p=>p.prog.isCurrent) || null;
+  let rows = `<tr class="pv-sect"><td colspan="7">${title}${multi && isPV ? ' <span style="font-weight:400;opacity:.8">&mdash; average per month</span>' : ""}</td></tr>`;
+  let targetSum=0, resultSum=0, projSum=0;
+  const projOf = (r)=> per.reduce((acc,p)=>{
+    const v = valueOf(p.stats, r);
+    return acc + ((p.prog.isCurrent && p.prog.dayNow>0) ? v/p.prog.dayNow*p.prog.dim : v);
+  },0);
+  const mk = (label, target, result, proj, editable, drill, extra)=>{
+    if(!multi) return null;
+    const effT = isPV ? target : target*n;
+    let needed = "&ndash;";
+    if(!isPV && target>0){
+      const remaining = effT-result;
+      if(remaining<=0) needed = "Target met";
+      else if(!cur || cur.prog.daysLeft<=0) needed = "Period closed";
+      else needed = fmt(Math.ceil(remaining/cur.prog.daysLeft))+"/day";
+    }
+    const projShown = isPV ? proj/n : proj;
+    return Object.assign({ scale: isPV?1:n, onTrack: fmt(Math.round(projShown)), needed,
+      resultText: isPV ? fmt(Math.round(result*10)/10) : null }, extra||{});
+  };
   REGION_ORDER.forEach(r=>{
     const target = pvTargets[metricKey][r]||0;
-    const result = resultsByRegion[r]||0;
-    targetSum+=target; resultSum+=result;
-    const drill = drillListsByRegion ? drillListsByRegion[r] : null;
-    rows += pvRow(r, target, result, prog, {metric:metricKey, region:r}, drill);
+    const total = per.reduce((a,p)=>a+valueOf(p.stats,r),0);
+    const result = isPV ? total/n : total;
+    const proj = projOf(r);
+    targetSum+=target; resultSum+=result; projSum+=proj;
+    let drill = drillOf ? drillOf(per[per.length-1].stats, r) : null, ov;
+    if(multi){
+      let extra = {};
+      if(drill){
+        const union = new Set(); per.forEach(p=>p.stats[r].practices.forEach(x=>union.add(x)));
+        drill = [...union];
+        extra = {
+          drillTitle: `Practices that sent at least one valid lead in ${r} across the ${n} selected months (${union.size} distinct):`,
+          drillNote: "Per month: " + per.map(p=>`${monthLabel(p.m)}: ${p.stats[r].practices.size}`).join(" &middot; ")
+        };
+      }
+      ov = mk(r, target, result, proj, true, drill, extra);
+    }
+    rows += pvRow(r, target, result, per[per.length-1].prog, {metric:metricKey, region:r}, drill, ov);
   });
-  rows += pvRow("Team", targetSum, resultSum, prog, null);
+  let teamOv;
+  if(multi){
+    teamOv = mk("Team", targetSum, resultSum, projSum, false, null, {showTimes:true});
+    if(isPV) teamOv.scale = 1;
+  }
+  rows += pvRow("Team", targetSum, resultSum, per[per.length-1].prog, null, null, teamOv);
   return rows;
 }
 function renderPvMonthOptions(){
-  const sel = document.getElementById("pvMonth");
+  const el = document.getElementById("pvChips");
   const keys = monthKeys();
-  if(!pvMonth || !keys.includes(pvMonth)) pvMonth = keys[keys.length-1] || null;
-  sel.innerHTML = keys.map(k=>`<option value="${k}" ${k===pvMonth?"selected":""}>${monthLabel(k)}</option>`).join("");
+  if(!pvMonths) pvMonths = new Set(keys.length ? [keys[keys.length-1]] : []);
+  pvMonths = new Set([...pvMonths].filter(k=>keys.includes(k)));
+  if(pvMonths.size===0 && keys.length) pvMonths.add(keys[keys.length-1]);
+  const allOn = keys.length>0 && keys.every(k=>pvMonths.has(k));
+  el.innerHTML = [`<span class="chip ${allOn?'on':''}" data-m="ALL">All months</span>`]
+    .concat(keys.map(k=>`<span class="chip ${pvMonths.has(k)?'on':''}" data-m="${k}">${monthLabel(k)}</span>`)).join("");
+  el.querySelectorAll(".chip").forEach(c=>{
+    c.onclick = ()=>{
+      const m = c.dataset.m;
+      if(m==="ALL"){ pvMonths = new Set(keys); }
+      else if(pvMonths.has(m)){ if(pvMonths.size>1) pvMonths.delete(m); }   // always keep at least one month
+      else pvMonths.add(m);
+      renderPv();
+    };
+  });
 }
 function renderPv(){
   renderPvMonthOptions();
   const tb = document.getElementById("pvTbody");
-  if(!pvMonth){ tb.innerHTML = `<tr><td colspan="7"><div class="empty">No data yet.</div></td></tr>`; return; }
-  const prog = monthProgress(pvMonth);
-  const stats = regionMonthStats(pvMonth);
-  const pvCounts={}, leadCounts={}, saleCounts={}, totalSaleCounts={}, pvDrill={};
-  REGION_ORDER.forEach(r=>{
-    pvCounts[r]=stats[r].practices.size; leadCounts[r]=stats[r].v; saleCounts[r]=stats[r].s;
-    totalSaleCounts[r]=stats[r].ts;
-    pvDrill[r] = [...stats[r].practices];   // exact same Set the PV count above came from
-  });
-  let html = pvSection("Participating Vets (PV)", "pv", pvCounts, prog, pvDrill);
-  html += pvSection("Valid leads", "leads", leadCounts, prog);
-  html += pvSection("Sales (same month)", "sales", saleCounts, prog);
-  html += pvSection("Total sales (sales report, incl. carry-overs)", "totalSales", totalSaleCounts, prog);
+  const months = [...pvMonths].sort();
+  if(!months.length){ tb.innerHTML = `<tr><td colspan="7"><div class="empty">No data yet.</div></td></tr>`; return; }
+  const per = months.map(m=>({ m, prog:monthProgress(m), stats:regionMonthStats(m) }));
+  const multi = months.length>1;
+  document.getElementById("pvResultTh").textContent = multi ? "Result (selected months)" : "MTD result";
+  const hint = document.getElementById("pvHint2");
+  if(hint) hint.textContent = multi
+    ? `${months.length} months selected: leads and sales are added up and compared with the monthly target x ${months.length}; Participating Vets is the monthly average.`
+    : "Click one or more months";
+  let html = pvSection("Participating Vets (PV)", "pv", per, (st,r)=>st[r].practices.size, (st,r)=>[...st[r].practices]);
+  html += pvSection("Valid leads", "leads", per, (st,r)=>st[r].v);
+  html += pvSection("Sales (same month)", "sales", per, (st,r)=>st[r].s);
+  html += pvSection("Total sales (sales report, incl. carry-overs)", "totalSales", per, (st,r)=>st[r].ts);
   tb.innerHTML = html;
   tb.querySelectorAll(".pv-target-input").forEach(inp=>{
     inp.onchange = ()=>{
@@ -2672,7 +2740,6 @@ document.querySelectorAll("#viewSeg button").forEach(b=>{
     render();
   };
 });
-document.getElementById("pvMonth").onchange = e=>{ pvMonth = e.target.value; renderPv(); };
 
 /* ---- CPL / CPS tracker wiring ---- */
 document.getElementById("cplMonth").onchange = e=>{ cplMonth = e.target.value; render(); };
