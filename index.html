@@ -75,6 +75,8 @@ header{background:var(--panel);border-bottom:1px solid var(--line)}
 .search{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:9px 14px;font:inherit;
   font-size:13px;min-width:240px;color:var(--ink)}
 .search:focus{outline:none;border-color:var(--orange)}
+.freshness{font-size:12px;font-weight:600;color:var(--muted);background:var(--panel2);border:1px solid var(--line);padding:5px 12px;border-radius:20px;white-space:nowrap}
+.freshness.stale{color:#8a5b00;background:rgba(214,138,0,.09);border-color:rgba(214,138,0,.35)}
 .mchips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}
 .chip{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:5px 13px;font-size:12px;
   font-weight:700;color:var(--muted);cursor:pointer}
@@ -182,6 +184,7 @@ input[type=file]{display:none}
     <div class="vr"></div>
     <div class="sub" id="subLabel">Pet Partners</div>
     <div class="spacer"></div>
+    <span class="freshness" id="dataFreshness" title="Date range of the live (not yet frozen) months, and when anyone last uploaded new data">Loading live data&hellip;</span>
     <span class="sub" id="syncStatus" style="font-size:11.5px;font-weight:600"></span>
     <span class="sub" id="vetUser"></span>
     <button class="btn" id="btnSignOut" style="display:none">Sign out</button>
@@ -3142,8 +3145,50 @@ async function hydrate(){
   });
   SETTING_KEYS.forEach(function(k){ try{ localStorage.removeItem(k); }catch(e){} });
   setRows.data.forEach(function(r){ setLocal(r.key, r.value); synced[r.key] = JSON.stringify(r.value); });
+  var maxAt = null;
+  leadRows.concat(saleRows).forEach(function(r){ if(r.uploaded_at && (!maxAt || r.uploaded_at > maxAt)) maxAt = r.uploaded_at; });
+  window.__lastSyncedAt = maxAt;
   window.__vetLoadedAt = new Date();
 }
+
+/* ---------- "last updated" indicator (same idea as the Sales dashboard) ---------- */
+var FRESHNESS_STALE_HOURS = 36;
+function fmtDateShort(iso){
+  var d = new Date(iso + "T00:00:00");
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-ZA", { day:"numeric", month:"short" });
+}
+function fmtRelativeTime(iso){
+  var then = new Date(iso).getTime();
+  if(isNaN(then)) return "";
+  var m = Math.round((Date.now() - then) / 60000);
+  if(m < 1) return "just now";
+  if(m < 60) return m + "m ago";
+  var h = Math.round(m / 60);
+  if(h < 24) return h + "h ago";
+  return Math.round(h / 24) + "d ago";
+}
+function renderFreshness(){
+  var el = document.getElementById("dataFreshness");
+  if(!el) return;
+  var dates = [];
+  try{
+    if(typeof leads !== "undefined") Object.keys(leads).forEach(function(k){ if(leads[k] && leads[k].dt) dates.push(leads[k].dt); });
+    if(typeof sales !== "undefined") Object.keys(sales).forEach(function(k){ if(sales[k] && sales[k].dt) dates.push(sales[k].dt); });
+  }catch(e){ /* dashboard not started yet */ }
+  if(!dates.length){ el.textContent = "No live data loaded yet"; el.classList.remove("stale"); return; }
+  dates.sort();
+  var from = dates[0], to = dates[dates.length-1];
+  var text = "Live data loaded: " + (from === to ? fmtDateShort(from) : fmtDateShort(from) + "\u2013" + fmtDateShort(to));
+  var stale = false;
+  if(window.__lastSyncedAt){
+    text += " \u00b7 updated " + fmtRelativeTime(window.__lastSyncedAt);
+    stale = (Date.now() - new Date(window.__lastSyncedAt).getTime()) / 3600000 > FRESHNESS_STALE_HOURS;
+  }
+  el.textContent = text;
+  el.classList.toggle("stale", stale);
+}
+window.renderDataFreshness = renderFreshness;
+setInterval(renderFreshness, 60000);
 
 /* ---------- pushing changes up ---------- */
 function note(msg, isErr){
@@ -3164,7 +3209,7 @@ async function flushKey(k, val){
   var isLead = LEAD_KEYS.hasOwnProperty(k);
   var channel = isLead ? LEAD_KEYS[k] : SALE_KEYS[k];
   var snap = synced[k] || (synced[k] = {});
-  var rows = [], ids = [];
+  var rows = [], ids = [], nowIso = new Date().toISOString();
   Object.keys(val || {}).forEach(function(id){
     var rec = val[id], j = JSON.stringify({ m:rec.m, dt:rec.dt, d:rec.d, a:rec.a, s:rec.s });
     var cmp = isLead ? { m:rec.m, dt:rec.dt, d:rec.d, a:rec.a, s:rec.s } : { m:rec.m, dt:rec.dt, d:rec.d, a:rec.a, diy:!!rec.diy };
@@ -3172,8 +3217,8 @@ async function flushKey(k, val){
     if(snap[id] === cj) return;
     ids.push([id, cj]);
     rows.push(isLead
-      ? { lead_no:id, channel:channel, month:rec.m, lead_date:rec.dt||null, division:rec.d, agent:rec.a||"(no agent)", status:rec.s||null }
-      : { policy_number:id, channel:channel, month:rec.m, sale_date:rec.dt||null, division:rec.d, agent:rec.a||"(no agent)", is_diy:!!rec.diy });
+      ? { lead_no:id, channel:channel, month:rec.m, lead_date:rec.dt||null, division:rec.d, agent:rec.a||"(no agent)", status:rec.s||null, uploaded_at:nowIso }
+      : { policy_number:id, channel:channel, month:rec.m, sale_date:rec.dt||null, division:rec.d, agent:rec.a||"(no agent)", is_diy:!!rec.diy, uploaded_at:nowIso });
   });
   if(!rows.length) return 0;
   var table = isLead ? "vet_leads" : "vet_sales", conflict = isLead ? "lead_no" : "policy_number";
@@ -3185,6 +3230,7 @@ async function flushKey(k, val){
     done += parts[i].length;
     note("Syncing… " + done + " / " + rows.length);
   }
+  window.__lastSyncedAt = nowIso;
   return rows.length;
 }
 
@@ -3199,7 +3245,7 @@ async function flush(){
       catch(e){ pending[k] = v; throw e; }
     }
     if(total > 0){
-      note("Synced " + new Date().toLocaleTimeString("en-ZA",{hour:"2-digit",minute:"2-digit"}));
+      note(""); renderFreshness();
       if(typeof window.toast === "function") window.toast("Synced to Supabase — " + total + " row(s) now visible to everyone.");
     }
   }catch(e){
@@ -3240,7 +3286,7 @@ async function onAuthed(){
     var so = document.getElementById("btnSignOut");
     if(so){ so.style.display = ""; so.onclick = function(){ sb.auth.signOut().then(function(){ location.reload(); }); }; }
     bootMain();
-    note("Loaded " + window.__vetLoadedAt.toLocaleTimeString("en-ZA",{hour:"2-digit",minute:"2-digit"}));
+    renderFreshness();
   }catch(e){
     stage.innerHTML = '<h2>dotsure Vet Rep Dashboard</h2><div class="loading" style="color:#E23D3D">Failed to load data: ' +
       ((e && e.message) || e) + '<br><br><span style="text-decoration:underline;cursor:pointer" onclick="location.reload()">Retry</span></div>';
