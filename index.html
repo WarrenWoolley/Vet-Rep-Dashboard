@@ -156,6 +156,12 @@ input[type=file]{display:none}
 .landing-cards{display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px;margin-top:40px}
 @media(max-width:1020px){.landing-cards{grid-template-columns:1fr 1fr}}
 @media(max-width:720px){.landing-cards{grid-template-columns:1fr}}
+#mobileBackBar{display:none}
+@media(max-width:720px){
+  #mobileBackBar.show{display:block;position:sticky;top:0;z-index:60;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 16px;box-shadow:0 2px 8px rgba(34,40,45,.08)}
+  #mobileBackBar button{width:100%;text-align:left;font-size:15px;padding:12px 14px}
+  #btnBackHome{display:none!important}
+}
 .landing-card{
   background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);
   display:flex;flex-direction:column;align-items:center;text-align:center;
@@ -201,6 +207,7 @@ input[type=file]{display:none}
     <input type="file" id="fileData" accept=".csv" multiple>
   </div>
 </header>
+<div id="mobileBackBar"><button type="button" class="btn" id="btnBackHomeM">&larr; Back to dashboards</button></div>
 
 <div class="wrap" id="landingWrap">
   <div class="ctx" style="padding:48px 0 8px;text-align:center">
@@ -2988,14 +2995,24 @@ document.getElementById("btnExport").onclick = ()=>{
    actually visible, both so nothing does wasted work on page load and so Chart.js never tries to
    size its canvas while its container is display:none (it measures 0x0 and renders wrong). */
 let topView = "landing";   // "landing" | "vet" | "breeder" | "visits"
-function showTop(v){
+function showTop(v, fromHistory){
   topView = v;
+  /* Register this screen in the browser history so the phone/browser Back button (and swipe-back)
+     returns to the home screen instead of leaving the site. fromHistory = true when we are
+     *responding* to Back/Forward, so we must not push another entry. */
+  try{
+    if(!fromHistory && !(history.state && history.state.view === v)){
+      history.pushState({view:v}, "", v==="landing" ? location.pathname+location.search : "#"+v);
+    }
+  }catch(e){ /* history unavailable: buttons still work, Back just leaves the page */ }
   document.getElementById("landingWrap").style.display = v==="landing" ? "" : "none";
   document.getElementById("vetWrap").style.display = v==="vet" ? "" : "none";
   document.getElementById("breederWrap").style.display = v==="breeder" ? "" : "none";
   document.getElementById("visitsWrap").style.display = v==="visits" ? "" : "none";
   document.getElementById("vetHeaderActions").style.display = v==="vet" ? "" : "none";
   document.getElementById("btnBackHome").style.display = v==="landing" ? "none" : "";
+  document.getElementById("mobileBackBar").classList.toggle("show", v!=="landing");
+  window.scrollTo(0,0);
   document.getElementById("subLabel").textContent =
     v==="vet" ? "Vet Rep Dashboard" : v==="breeder" ? "Breeder Dashboard" : v==="visits" ? "Visit Check-In" : "Pet Partners";
   if(v==="vet"){ render(); if(chart) chart.resize(); }
@@ -3009,7 +3026,18 @@ function showTop(v){
 document.getElementById("cardVet").onclick = ()=>showTop("vet");
 document.getElementById("cardBreeder").onclick = ()=>showTop("breeder");
 document.getElementById("cardVisits").onclick = ()=>showTop("visits");
-document.getElementById("btnBackHome").onclick = ()=>showTop("landing");
+/* Back to the home screen from the on-screen buttons: step back through history when we got here
+   by in-app navigation (keeps the Back stack tidy), otherwise just show the home screen. */
+function goHome(){
+  if(history.state && history.state.view && history.state.view !== "landing"){ history.back(); }
+  else showTop("landing", true);
+}
+document.getElementById("btnBackHome").onclick = goHome;
+document.getElementById("btnBackHomeM").onclick = goHome;
+window.addEventListener("popstate", e=>{
+  const v = e.state && e.state.view;
+  showTop(["vet","breeder","visits"].includes(v) ? v : "landing", true);
+});
 
 /* ---- Breeder/Adoptions wiring ---- */
 document.querySelectorAll("#chChannelSeg button").forEach(b=>{
@@ -3351,7 +3379,8 @@ window.initVisits = async function(){
 };
 })();
 
-showTop("landing");
+try{ history.replaceState({view:"landing"}, "", location.pathname+location.search); }catch(e){}
+showTop("landing", true);
 console.log("Vet Rep Dashboard V6 (payment tracker, single-file Vet/Breeder chooser) ready", { mappedPractices: Object.keys(mapping).length, leads: Object.keys(leads).length, sales: Object.keys(sales).length });
 </script>
 <script>
