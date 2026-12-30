@@ -153,7 +153,8 @@ input[type=file]{display:none}
   padding:10px 14px;font-size:12.5px;color:#8a5b00;margin:10px 0;display:none}
 
 /* ---- landing/chooser view (Vet / Breeder) ---- */
-.landing-cards{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:40px}
+.landing-cards{display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px;margin-top:40px}
+@media(max-width:1020px){.landing-cards{grid-template-columns:1fr 1fr}}
 @media(max-width:720px){.landing-cards{grid-template-columns:1fr}}
 .landing-card{
   background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);
@@ -169,9 +170,12 @@ input[type=file]{display:none}
 .landing-card .lc-tag{display:inline-block;margin-top:8px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
   padding:4px 11px;border-radius:20px;background:rgba(255,135,0,.12);color:#B74F00}
 .landing-card.breeder .lc-tag{background:rgba(170,0,255,.10);color:#8400DB}
+.landing-card.visits .lc-tag{background:rgba(31,157,87,.12);color:var(--green)}
 .landing-card .lc-desc{color:var(--muted);font-size:13px;margin-top:12px;line-height:1.5;max-width:260px}
 .landing-card .lc-cta{margin-top:18px;font-size:13px;font-weight:700;color:var(--orange-deep)}
 .landing-card.breeder .lc-cta{color:#8400DB}
+.landing-card.visits .lc-cta{color:var(--green)}
+.landing-card.visits:hover{border-color:var(--green)}
 .landing-card .lc-cta .chev{font-size:11px;margin-left:4px}
 .landing-card .lc-soon{position:absolute;top:16px;right:16px;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
   background:var(--ink);color:#fff;padding:4px 10px;border-radius:20px}
@@ -218,6 +222,13 @@ input[type=file]{display:none}
       <span class="lc-tag">Live</span>
       <span class="lc-desc">Breeder and Adoptions referral performance &mdash; leads, sales and PV scorecards for both channels.</span>
       <span class="lc-cta">Open Breeder dashboard <span class="chev">&#9654;</span></span>
+    </button>
+    <button class="landing-card visits" id="cardVisits" type="button">
+      <span class="lc-icon"><svg width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="1.4"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg></span>
+      <span class="lc-title">Visit Check-In</span>
+      <span class="lc-tag">New</span>
+      <span class="lc-desc">Log a GPS + photo check-in at a practice, or review the team's visit log and coverage.</span>
+      <span class="lc-cta">Open Visit Check-In <span class="chev">&#9654;</span></span>
     </button>
   </div>
 </div>
@@ -616,6 +627,64 @@ input[type=file]{display:none}
     &ldquo;Sales (same mo.)&rdquo; comes from the lead file&rsquo;s Accepted By Client status and only reflects a lead and its sale landing in the same month; &ldquo;Total sales&rdquo; comes from the sales file and is the true completed-sales number, including carry-over sales from an earlier month&rsquo;s lead. A Sales Person of &ldquo;dotsure.co.za&rdquo; is a DIY sale &mdash; tallied on its own KPI and excluded from Total sales / Total %. Sales are matched to practices by the same Division mapping as leads, deduplicated by Policy number.
   </div>
 </div>
+
+<div class="wrap" id="visitsWrap" style="display:none">
+  <div class="ctx">
+    <div class="kicker">Visit Check-In</div>
+    <h1 style="font-size:24px">Visit Check-In</h1>
+    <p>Log a GPS + photo check-in at a practice, or review the team's visit log and coverage.</p>
+  </div>
+
+  <div class="filters" id="visitsSubNav">
+    <div class="seg">
+      <button type="button" class="vtab on" data-vtab="checkin">Check In</button>
+      <button type="button" class="vtab" data-vtab="log" id="visitsLogTabBtn" style="display:none">Visits Log</button>
+    </div>
+  </div>
+
+  <div id="checkinPane">
+    <div class="card" style="max-width:540px">
+      <h3>Check in at a practice</h3>
+      <div class="hint">Pick the practice, capture your location and a quick photo of the frontage, then log the visit.</div>
+
+      <label style="display:block;font-size:12px;font-weight:700;margin:12px 0 4px;color:var(--muted)">Practice</label>
+      <input class="search" id="ciPracticeSearch" placeholder="Search practice name&hellip;" style="width:100%" autocomplete="off">
+      <div id="ciPracticeList" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:6px;display:none"></div>
+      <div id="ciPracticeChosen" style="display:none;margin-top:8px;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:10px">
+        <b id="ciPracticeName"></b> <span class="badge" id="ciPracticeRegion"></span>
+        <button type="button" class="btn" id="ciChangePractice" style="float:right;padding:4px 10px;font-size:11px">Change</button>
+      </div>
+
+      <div id="ciGpsRow" style="margin-top:14px">
+        <button type="button" class="btn" id="ciCaptureGps">Capture my location</button>
+        <span class="mut" id="ciGpsStatus" style="margin-left:8px"></span>
+      </div>
+      <div class="warnnote" id="ciGeofenceWarn" style="margin-top:10px"></div>
+
+      <label style="display:block;font-size:12px;font-weight:700;margin:14px 0 4px;color:var(--muted)">Photo (practice frontage &mdash; not people)</label>
+      <button type="button" class="btn" id="ciCapturePhoto">Take photo</button>
+      <input type="file" id="ciPhotoInput" accept="image/*" capture="environment">
+      <span class="mut" id="ciPhotoStatus" style="margin-left:8px"></span>
+
+      <label style="display:block;font-size:12px;font-weight:700;margin:14px 0 4px;color:var(--muted)">Note (optional)</label>
+      <textarea id="ciNote" rows="2" style="width:100%;font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;resize:vertical"></textarea>
+
+      <button type="button" class="btn primary" id="ciSubmit" style="margin-top:16px;width:100%">Log this visit</button>
+      <div class="mut" id="ciResult" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div id="visitsLogPane" style="display:none">
+    <div class="kpis" id="vlKpis"></div>
+    <div class="secthead"><h2>Recent check-ins</h2><span class="spacer"></span><button type="button" class="btn" id="vlRefresh">Refresh</button></div>
+    <table class="main"><thead><tr>
+      <th>When</th><th>Rep</th><th>Practice</th><th>Region</th><th class="num">Distance</th><th>Photo</th><th>Status</th><th></th>
+    </tr></thead><tbody id="vlBody"></tbody></table>
+    <div class="secthead" style="margin-top:34px"><h2>Coverage &mdash; not visited in 14+ days</h2></div>
+    <table class="main"><thead><tr><th>Practice</th><th>Region</th><th class="num">Last visit</th></tr></thead><tbody id="vlCoverageBody"></tbody></table>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script type="text/plain" id="dashboardMainSrc">
@@ -2918,25 +2987,28 @@ document.getElementById("btnExport").onclick = ()=>{
    page navigation. render() (the whole Vet dashboard) is only ever called once the Vet view is
    actually visible, both so nothing does wasted work on page load and so Chart.js never tries to
    size its canvas while its container is display:none (it measures 0x0 and renders wrong). */
-let topView = "landing";   // "landing" | "vet" | "breeder"
+let topView = "landing";   // "landing" | "vet" | "breeder" | "visits"
 function showTop(v){
   topView = v;
   document.getElementById("landingWrap").style.display = v==="landing" ? "" : "none";
   document.getElementById("vetWrap").style.display = v==="vet" ? "" : "none";
   document.getElementById("breederWrap").style.display = v==="breeder" ? "" : "none";
+  document.getElementById("visitsWrap").style.display = v==="visits" ? "" : "none";
   document.getElementById("vetHeaderActions").style.display = v==="vet" ? "" : "none";
   document.getElementById("btnBackHome").style.display = v==="landing" ? "none" : "";
   document.getElementById("subLabel").textContent =
-    v==="vet" ? "Vet Rep Dashboard" : v==="breeder" ? "Breeder Dashboard" : "Pet Partners";
+    v==="vet" ? "Vet Rep Dashboard" : v==="breeder" ? "Breeder Dashboard" : v==="visits" ? "Visit Check-In" : "Pet Partners";
   if(v==="vet"){ render(); if(chart) chart.resize(); }
   if(v==="breeder"){
     renderBreederDash();
     const st = chState[chActiveChannel];
     if(st.chart) st.chart.resize();
   }
+  if(v==="visits"){ initVisits(); }
 }
 document.getElementById("cardVet").onclick = ()=>showTop("vet");
 document.getElementById("cardBreeder").onclick = ()=>showTop("breeder");
+document.getElementById("cardVisits").onclick = ()=>showTop("visits");
 document.getElementById("btnBackHome").onclick = ()=>showTop("landing");
 
 /* ---- Breeder/Adoptions wiring ---- */
@@ -3030,6 +3102,254 @@ for(const chKey of ["breeder","adoption"]){
     document.body.appendChild(a); a.click(); a.remove();
   };
 }
+
+/* ================= Visit Check-In (GPS + photo proof-of-visit) =================
+   Native replacement for Repsly. Rides on the same Supabase project/session the
+   bootstrap script already set up (window.__sb / window.__user / window.__profile).
+   Tiered GPS tolerance + an always-on lightweight photo; manager review is
+   exception-based (only flagged visits need a look), per the agreed design. */
+(function(){
+"use strict";
+const VISIT_PHOTO_BUCKET = "vet-visit-photos";
+let vPractices = null;          // [{name, region, lat, lng, geofence_radius_m}]
+let vPracticesByName = null;    // Map name -> row
+let vChosenPractice = null;
+let vGps = null;                // {lat, lng, accuracy}
+let vPhotoFile = null;
+let vInitDone = false;
+
+function haversineM(lat1, lon1, lat2, lon2){
+  const R = 6371000, toRad = d => d * Math.PI/180;
+  const dLat = toRad(lat2-lat1), dLon = toRad(lon2-lon1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+async function vLoadPractices(){
+  if(vPractices) return vPractices;
+  const res = await window.__sb.from("vet_practices").select("name,region,lat,lng,geofence_radius_m").order("name");
+  if(res.error){ throw res.error; }
+  vPractices = res.data;
+  vPracticesByName = new Map(vPractices.map(p => [p.name, p]));
+  return vPractices;
+}
+
+function vRenderPracticeList(filterText){
+  const list = document.getElementById("ciPracticeList");
+  const q = (filterText||"").trim().toLowerCase();
+  if(!q){ list.style.display = "none"; list.innerHTML = ""; return; }
+  const hits = vPractices.filter(p => p.name.toLowerCase().includes(q)).slice(0, 25);
+  if(!hits.length){ list.style.display = ""; list.innerHTML = '<div style="padding:10px 12px;color:var(--faint);font-size:12.5px">No match</div>'; return; }
+  list.innerHTML = hits.map(p =>
+    `<div class="prow" data-name="${p.name.replace(/"/g,'&quot;')}" style="padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:13px">
+      ${p.name} <span class="badge b-${p.region.toLowerCase()}" style="margin-left:6px">${p.region}</span>
+      ${p.lat==null ? '<span class="mut" style="margin-left:6px">not yet located</span>' : ''}
+    </div>`).join("");
+  list.style.display = "";
+  list.querySelectorAll("[data-name]").forEach(el => {
+    el.onclick = () => vChoosePractice(el.getAttribute("data-name"));
+  });
+}
+
+function vChoosePractice(name){
+  vChosenPractice = vPracticesByName.get(name);
+  document.getElementById("ciPracticeSearch").value = "";
+  document.getElementById("ciPracticeList").style.display = "none";
+  document.getElementById("ciPracticeChosen").style.display = "";
+  document.getElementById("ciPracticeName").textContent = vChosenPractice.name;
+  const regionBadge = document.getElementById("ciPracticeRegion");
+  regionBadge.textContent = vChosenPractice.region;
+  regionBadge.className = "badge b-" + vChosenPractice.region.toLowerCase();
+  document.getElementById("ciGeofenceWarn").style.display = "none";
+  vUpdateGeofenceBanner();
+}
+
+function vUpdateGeofenceBanner(){
+  const warn = document.getElementById("ciGeofenceWarn");
+  if(!vChosenPractice || !vGps){ warn.style.display = "none"; return; }
+  if(vChosenPractice.lat == null){
+    warn.style.display = "block";
+    warn.textContent = "No location on file yet for this practice — this check-in will set it (first-visit capture).";
+    return;
+  }
+  const dist = haversineM(vGps.lat, vGps.lng, vChosenPractice.lat, vChosenPractice.lng);
+  vGps.distance = dist;
+  const radius = vChosenPractice.geofence_radius_m || 60;
+  if(dist > radius){
+    warn.style.display = "block";
+    warn.textContent = `You're about ${Math.round(dist)}m from ${vChosenPractice.name} (tolerance ${radius}m) — this visit will be flagged for review, not blocked.`;
+  } else {
+    warn.style.display = "block";
+    warn.style.color = "var(--green)";
+    warn.style.background = "rgba(31,157,87,.09)";
+    warn.style.borderColor = "rgba(31,157,87,.35)";
+    warn.textContent = `Checked in ~${Math.round(dist)}m from ${vChosenPractice.name} — within tolerance.`;
+  }
+}
+
+function vCaptureGps(){
+  const status = document.getElementById("ciGpsStatus");
+  if(!navigator.geolocation){ status.textContent = "Geolocation not available on this device/browser."; return; }
+  status.textContent = "Getting location…";
+  navigator.geolocation.getCurrentPosition(function(pos){
+    vGps = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+    status.textContent = `Captured (±${Math.round(vGps.accuracy)}m)`;
+    vUpdateGeofenceBanner();
+  }, function(err){
+    status.textContent = "Could not get location: " + (err.message || "permission denied");
+  }, { enableHighAccuracy:true, timeout:15000, maximumAge:0 });
+}
+
+async function vSubmitVisit(){
+  const result = document.getElementById("ciResult");
+  const btn = document.getElementById("ciSubmit");
+  if(!vChosenPractice){ result.style.color = "var(--red)"; result.textContent = "Pick a practice first."; return; }
+  if(!vGps){ result.style.color = "var(--red)"; result.textContent = "Capture your location first."; return; }
+  btn.disabled = true; btn.textContent = "Logging…"; result.style.color = ""; result.textContent = "";
+  try{
+    const user = window.__user, prof = window.__profile || {};
+    const isFirstVisit = vChosenPractice.lat == null;
+    let distance = null, status = "verified", flagReason = null;
+    if(!isFirstVisit){
+      distance = haversineM(vGps.lat, vGps.lng, vChosenPractice.lat, vChosenPractice.lng);
+      const radius = vChosenPractice.geofence_radius_m || 60;
+      if(distance > radius){ status = "flagged"; flagReason = "distance_mismatch"; }
+    }
+    let photoPath = null;
+    if(vPhotoFile){
+      const ext = (vPhotoFile.name.split(".").pop() || "jpg").toLowerCase();
+      photoPath = `${user.id}/${Date.now()}.${ext}`;
+      const up = await window.__sb.storage.from(VISIT_PHOTO_BUCKET).upload(photoPath, vPhotoFile, { contentType: vPhotoFile.type || "image/jpeg" });
+      if(up.error) throw up.error;
+    } else {
+      if(status === "verified"){ status = "flagged"; flagReason = "no_photo"; }
+    }
+    const row = {
+      practice_name: vChosenPractice.name,
+      region: vChosenPractice.region,
+      rep_id: user.id,
+      rep_name: prof.display_name || prof.email || user.email,
+      captured_lat: vGps.lat,
+      captured_lng: vGps.lng,
+      distance_m: distance,
+      is_first_visit_for_practice: isFirstVisit,
+      photo_path: photoPath,
+      note: (document.getElementById("ciNote").value || "").trim() || null,
+      status: status,
+      flag_reason: flagReason
+    };
+    const ins = await window.__sb.from("vet_visits").insert(row);
+    if(ins.error) throw ins.error;
+    if(isFirstVisit){
+      const rpc = await window.__sb.rpc("capture_practice_coords_if_missing", { p_name: vChosenPractice.name, p_lat: vGps.lat, p_lng: vGps.lng });
+      if(rpc.error) console.warn("coord capture rpc failed (non-fatal):", rpc.error);
+      else { vChosenPractice.lat = vGps.lat; vChosenPractice.lng = vGps.lng; }
+    }
+    result.style.color = "var(--green)";
+    result.textContent = status === "flagged" ? "Visit logged — flagged for manager review." : "Visit logged.";
+    vChosenPractice = null; vGps = null; vPhotoFile = null;
+    document.getElementById("ciPracticeChosen").style.display = "none";
+    document.getElementById("ciGeofenceWarn").style.display = "none";
+    document.getElementById("ciGpsStatus").textContent = "";
+    document.getElementById("ciPhotoStatus").textContent = "";
+    document.getElementById("ciNote").value = "";
+  }catch(e){
+    result.style.color = "var(--red)";
+    result.textContent = "Could not log visit: " + ((e && e.message) || e);
+  }finally{
+    btn.disabled = false; btn.textContent = "Log this visit";
+  }
+}
+
+async function vLoadLog(){
+  const isAdmin = (window.__profile||{}).role === "admin";
+  if(!isAdmin) return;
+  const body = document.getElementById("vlBody");
+  body.innerHTML = '<tr><td colspan="8" class="empty">Loading&hellip;</td></tr>';
+  const res = await window.__sb.from("vet_visits").select("*").order("checked_in_at", { ascending:false }).limit(200);
+  if(res.error){ body.innerHTML = `<tr><td colspan="8" class="empty">${res.error.message}</td></tr>`; return; }
+  const rows = res.data;
+  const kpis = document.getElementById("vlKpis");
+  const today = new Date().toISOString().slice(0,10);
+  const todayCount = rows.filter(r => (r.checked_in_at||"").slice(0,10) === today).length;
+  const flaggedOpen = rows.filter(r => r.status === "flagged" && !r.reviewed_at).length;
+  const practicesCovered = new Set(rows.map(r => r.practice_name)).size;
+  kpis.innerHTML = `
+    <div class="kpi"><div class="lab">Visits today</div><div class="val">${todayCount}</div></div>
+    <div class="kpi"><div class="lab">Flagged (open)</div><div class="val" style="color:${flaggedOpen?'var(--red)':'inherit'}">${flaggedOpen}</div></div>
+    <div class="kpi"><div class="lab">Practices covered (last 200)</div><div class="val">${practicesCovered}</div></div>`;
+  if(!rows.length){ body.innerHTML = '<tr><td colspan="8" class="empty">No check-ins logged yet.</td></tr>'; return; }
+  body.innerHTML = rows.map(r => {
+    const when = new Date(r.checked_in_at).toLocaleString("en-ZA", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" });
+    const dist = r.distance_m == null ? "&mdash;" : Math.round(r.distance_m) + "m";
+    const statusColor = r.status === "flagged" ? "var(--red)" : "var(--green)";
+    const reviewBtn = (r.status === "flagged" && !r.reviewed_at)
+      ? `<button type="button" class="btn" style="padding:4px 10px;font-size:11px" data-approve="${r.id}">Approve</button>`
+      : "";
+    return `<tr>
+      <td>${when}</td><td>${r.rep_name||""}</td><td>${r.practice_name}</td>
+      <td><span class="badge b-${(r.region||"").toLowerCase()}">${r.region||""}</span></td>
+      <td class="num">${dist}</td><td>${r.photo_path ? "Yes" : "No"}</td>
+      <td style="color:${statusColor};font-weight:700;text-transform:capitalize">${r.status}${r.reviewed_at?" (reviewed)":""}</td>
+      <td>${reviewBtn}</td>
+    </tr>`;
+  }).join("");
+  body.querySelectorAll("[data-approve]").forEach(btn => {
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const upd = await window.__sb.from("vet_visits").update({ reviewed_by: window.__user.id, reviewed_at: new Date().toISOString(), review_action: "approved" }).eq("id", btn.getAttribute("data-approve"));
+      if(upd.error){ alert("Could not update: " + upd.error.message); btn.disabled = false; return; }
+      vLoadLog();
+    };
+  });
+  // Coverage: practices with no check-in in 14+ days (or never)
+  const lastVisitByPractice = new Map();
+  rows.forEach(r => { if(!lastVisitByPractice.has(r.practice_name)) lastVisitByPractice.set(r.practice_name, r.checked_in_at); });
+  const cutoff = Date.now() - 14*24*3600*1000;
+  const stale = (vPractices||[]).filter(p => {
+    const last = lastVisitByPractice.get(p.name);
+    return !last || new Date(last).getTime() < cutoff;
+  }).slice(0, 60);
+  const covBody = document.getElementById("vlCoverageBody");
+  covBody.innerHTML = stale.length ? stale.map(p => {
+    const last = lastVisitByPractice.get(p.name);
+    return `<tr><td>${p.name}</td><td><span class="badge b-${p.region.toLowerCase()}">${p.region}</span></td>
+      <td class="num">${last ? new Date(last).toLocaleDateString("en-ZA",{day:"numeric",month:"short"}) : "Never"}</td></tr>`;
+  }).join("") : '<tr><td colspan="3" class="empty">Nothing overdue in this sample.</td></tr>';
+}
+
+function vSwitchTab(tab){
+  document.querySelectorAll("#visitsSubNav .vtab").forEach(b => b.classList.toggle("on", b.dataset.vtab === tab));
+  document.getElementById("checkinPane").style.display = tab === "checkin" ? "" : "none";
+  document.getElementById("visitsLogPane").style.display = tab === "log" ? "" : "none";
+  if(tab === "log") vLoadLog();
+}
+
+window.initVisits = async function(){
+  if(!vInitDone){
+    vInitDone = true;
+    document.getElementById("ciPracticeSearch").addEventListener("input", e => vRenderPracticeList(e.target.value));
+    document.getElementById("ciChangePractice").onclick = () => {
+      vChosenPractice = null;
+      document.getElementById("ciPracticeChosen").style.display = "none";
+      document.getElementById("ciGeofenceWarn").style.display = "none";
+    };
+    document.getElementById("ciCaptureGps").onclick = vCaptureGps;
+    document.getElementById("ciCapturePhoto").onclick = () => document.getElementById("ciPhotoInput").click();
+    document.getElementById("ciPhotoInput").addEventListener("change", e => {
+      vPhotoFile = e.target.files[0] || null;
+      document.getElementById("ciPhotoStatus").textContent = vPhotoFile ? vPhotoFile.name : "";
+    });
+    document.getElementById("ciSubmit").onclick = vSubmitVisit;
+    document.getElementById("vlRefresh").onclick = vLoadLog;
+    document.querySelectorAll("#visitsSubNav .vtab").forEach(b => { b.onclick = () => vSwitchTab(b.dataset.vtab); });
+    const isAdmin = (window.__profile||{}).role === "admin";
+    document.getElementById("visitsLogTabBtn").style.display = isAdmin ? "" : "none";
+  }
+  try{ await vLoadPractices(); }
+  catch(e){ document.getElementById("ciPracticeSearch").placeholder = "Could not load practice list"; console.error(e); }
+};
+})();
 
 showTop("landing");
 console.log("Vet Rep Dashboard V6 (payment tracker, single-file Vet/Breeder chooser) ready", { mappedPractices: Object.keys(mapping).length, leads: Object.keys(leads).length, sales: Object.keys(sales).length });
